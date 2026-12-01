@@ -23,6 +23,10 @@ const ANTIGRAVITY_ENDPOINTS: &[&str] = &[
 #[derive(Deserialize)]
 struct AntigravityAuthFile {
     token: AntigravityTokenData,
+    auth_method: Option<String>,
+    project_id: Option<String>,
+    region: Option<String>,
+    user_tier: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -97,7 +101,60 @@ pub(super) fn poll_antigravity() -> Result<UsageData, PollError> {
         }
     };
 
-    poll_with_refresh(&creds, fetch_antigravity_usage, refresh_antigravity_token)
+    poll_with_refresh(
+        &creds.token,
+        |token| match creds.auth_method.as_deref() {
+            Some("gcp") => fetch_enterprise_usage(&creds, token),
+            _ => fetch_antigravity_usage(token),
+        },
+        refresh_antigravity_token,
+    )
+}
+
+fn enterprise_quota_url(creds: &AntigravityAuthFile) -> Result<String, PollError> {
+    let region = creds.region.as_deref().ok_or(PollError::NoCredentials)?;
+    let host = match region {
+        "us" => "businessaicode.us.rep.googleapis.com",
+        "eu" => "businessaicode.eu.rep.googleapis.com",
+        "global" => "businessaicode.googleapis.com",
+        _ => return Err(PollError::UnexpectedResponse),
+    };
+    let project = creds
+        .project_id
+        .as_deref()
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .ok_or(PollError::NoCredentials)?;
+    Ok(format!(
+        "https://{host}/v1beta/projects/{project}/locations/{region}:fetchQuotaStatus"
+    ))
+}
+
+fn fetch_enterprise_usage(
+    creds: &AntigravityAuthFile,
+    token: &str,
+) -> Result<UsageData, PollError> {
+    let tier = creds
+        .user_tier
+        .as_deref()
+        .filter(|tier| !tier.is_empty())
+        .ok_or(PollError::NoCredentials)?;
+    let mut response = build_agent()?
+        .get(&enterprise_quota_url(creds)?)
+        .query("entitlement.userTier", tier)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|_| PollError::NetworkError)?;
+    match response.status().as_u16() {
+        200 => {
+            let summary = response
+                .body_mut()
+                .read_json()
+                .map_err(|_| PollError::UnexpectedResponse)?;
+            antigravity_usage_from_summary(summary).ok_or(PollError::UnexpectedResponse)
+        }
+        401 => Err(PollError::AuthRequired),
+        code => Err(PollError::HttpStatus(code)),
+    }
 }
 
 fn poll_with_refresh<F, R>(
@@ -608,7 +665,7 @@ pub(super) fn is_antigravity_display_model(model: &str) -> bool {
         || model.starts_with("imagen")
 }
 
-fn read_antigravity_credentials() -> Option<AntigravityTokenData> {
+fn read_antigravity_credentials() -> Option<AntigravityAuthFile> {
     let content = windows_credentials::read_generic(ANTIGRAVITY_CREDENTIAL_TARGET)?;
     let auth: AntigravityAuthFile = serde_json::from_str(&content).ok()?;
     (!auth.token.access_token.is_empty()
@@ -617,7 +674,7 @@ fn read_antigravity_credentials() -> Option<AntigravityTokenData> {
             .refresh_token
             .as_deref()
             .is_some_and(|value| !value.is_empty()))
-    .then_some(auth.token)
+    .then_some(auth)
 }
 
 #[cfg(test)]
@@ -824,5 +881,33 @@ mod auth_tests {
         assert!(old.token.refresh_token.is_none());
         let current: AntigravityAuthFile = serde_json::from_str(r#"{"token":{"access_token":"old","refresh_token":"refresh","expiry":"2026-01-01T00:00:00Z"}}"#).unwrap();
         assert_eq!(current.token.refresh_token.as_deref(), Some("refresh"));
+    }
+
+    #[test]
+    fn enterprise_quota_uses_signed_in_project_and_location() {
+        let mut auth: AntigravityAuthFile = serde_json::from_str(
+            r#"{"auth_method":"gcp","project_id":"work-project","region":"us","user_tier":"gcp-ge-standard-tier","token":{"access_token":"token"}}"#,
+        ).unwrap();
+        assert_eq!(enterprise_quota_url(&auth).unwrap(), "https://businessaicode.us.rep.googleapis.com/v1beta/projects/work-project/locations/us:fetchQuotaStatus");
+        auth.region = Some("unknown".into());
+        assert!(enterprise_quota_url(&auth).is_err());
+        auth.region = Some("eu".into());
+        auth.project_id = None;
+        assert!(enterprise_quota_url(&auth).is_err());
+    }
+
+    #[test]
+    fn enterprise_weekly_quota_preserves_reset_without_a_session() {
+        let summary = serde_json::from_str(
+            r#"{"groups":[{"displayName":"Gemini Enterprise Quota","buckets":[{"window":"weekly","remainingFraction":0.99996,"resetTime":"2026-12-08T14:05:15Z"}]}]}"#,
+        ).unwrap();
+        let data = antigravity_usage_from_summary(summary).unwrap();
+        assert!(!data.session.available);
+        assert!(data.weekly.available);
+        assert!((data.weekly.percentage - 0.004).abs() < 1e-9);
+        assert_eq!(
+            data.weekly.resets_at,
+            parse_iso8601(Some("2026-12-08T14:05:15Z"))
+        );
     }
 }
