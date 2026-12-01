@@ -1660,22 +1660,6 @@ impl DataContext {
         self.insert(&format!("{name}.weekly.percentage"), weekly);
         self.insert(&format!("{name}.weekly.remaining"), 100.0 - weekly);
         self.insert(&format!("{name}.weekly.display"), display(weekly));
-        if name == "antigravity" {
-            let requests = usage.and_then(|data| data.enterprise_requests.as_ref());
-            self.insert("antigravity.enterprise", requests.is_some() as u8 as f64);
-            self.insert_string(
-                "antigravity.requests.summary",
-                requests.map(|r| r.summary()).unwrap_or_default(),
-            );
-            self.insert_string(
-                "antigravity.weekly.percent_text",
-                if usage.is_some_and(|data| data.weekly.available) {
-                    crate::models::EnterpriseRequests::percent_text(display(weekly))
-                } else {
-                    "--".into()
-                },
-            );
-        }
         let monthly = usage.and_then(|usage| usage.monthly.as_ref());
         self.insert_string(&format!("{name}.monthly.label"), "30d");
         if let Some(monthly) = monthly {
@@ -1740,12 +1724,6 @@ impl DataContext {
         self.insert(&format!("{name}.headline.percentage"), headline);
         self.insert(&format!("{name}.headline.remaining"), 100.0 - headline);
         self.insert(&format!("{name}.headline.display"), display(headline));
-        if name == "antigravity" {
-            let percent = crate::models::EnterpriseRequests::percent_text(display(headline));
-            self.insert_string("antigravity.headline.text", percent.trim_end_matches('%'));
-            let used = crate::models::EnterpriseRequests::percent_text(headline);
-            self.insert_string("antigravity.headline.used_text", used.trim_end_matches('%'));
-        }
         let reset_value = |reset: Option<std::time::SystemTime>| {
             let unix = reset
                 .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())

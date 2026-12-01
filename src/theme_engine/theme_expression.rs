@@ -547,31 +547,25 @@ pub(super) fn format_usage_line(base: &str, context: &DataContext) -> Option<Str
     {
         return Some("!".into());
     }
-    if (dynamic.is_some() || provider == "antigravity")
-        && context.get(&format!("{base}.available")) == Some(0.0)
-    {
+    if dynamic.is_some() && context.get(&format!("{base}.available")) == Some(0.0) {
         return Some("--".into());
     }
     let percentage = context
         .get(&format!("{provider}.{window}.{metric}"))
         .unwrap_or(0.0);
-    let percentage = if provider == "antigravity" {
-        crate::models::EnterpriseRequests::percent_text(percentage)
-    } else {
-        format!("{}%", format_value(percentage, "0", context))
-    };
+    let percentage = format_value(percentage, "0", context);
     if context
         .get(&format!("{provider}.{window}.reset.unix"))
         .unwrap_or(0.0)
         <= 0.0
     {
-        return Some(percentage);
+        return Some(format!("{percentage}%"));
     }
     let seconds = context
         .get(&format!("{provider}.{window}.reset.seconds"))
         .unwrap_or(0.0);
     Some(format!(
-        "{percentage} · {}",
+        "{percentage}% · {}",
         format_value(seconds, "duration_short", context)
     ))
 }

@@ -1076,7 +1076,7 @@
           "height": "19",
           "content": {
             "type": "text",
-            "template": "G {if(antigravity.enterprise && !antigravity.session.available, \"API\", \"5h\")}",
+            "template": "G 5h",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -1091,7 +1091,7 @@
         {
           "id": "antigravity-row1-dark-segment1",
           "name": "dark antigravity row 1 segment 1",
-          "render": "system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "system.dark",
           "parent": "antigravity-column",
           "x": "42",
           "y": "5",
@@ -1115,7 +1115,7 @@
         {
           "id": "antigravity-row1-dark-segment2",
           "name": "dark antigravity row 1 segment 2",
-          "render": "system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "system.dark",
           "parent": "antigravity-column",
           "x": "53",
           "y": "5",
@@ -1139,7 +1139,7 @@
         {
           "id": "antigravity-row1-dark-segment3",
           "name": "dark antigravity row 1 segment 3",
-          "render": "system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "system.dark",
           "parent": "antigravity-column",
           "x": "64",
           "y": "5",
@@ -1165,13 +1165,13 @@
           "name": "dark antigravity row 1 value",
           "render": "system.dark",
           "parent": "antigravity-column",
-          "x": "if(antigravity.enterprise && !antigravity.session.available, 42, 78)",
+          "x": "78",
           "y": "2",
-          "width": "if(antigravity.enterprise && !antigravity.session.available, 99, 63)",
+          "width": "63",
           "height": "19",
           "content": {
             "type": "text",
-            "template": "{if(antigravity.enterprise && !antigravity.session.available, antigravity.requests.summary, \"\")}{if(antigravity.session.available || antigravity.session.reset.unix > 0, antigravity.session.display, if(antigravity.enterprise && !antigravity.session.available, \"\", \"--\")):0}{if(antigravity.session.available || antigravity.session.reset.unix > 0, \"%\", \"\")}{if(antigravity.session.reset.unix > 0, \" · \", \"\")}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, floor(antigravity.session.reset.days), if(antigravity.session.reset.hours >= 1, floor(antigravity.session.reset.hours), floor(antigravity.session.reset.minutes))), \"\"):0}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, i18n.day_suffix, if(antigravity.session.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
+            "template": "{if(antigravity.session.available || antigravity.session.reset.unix > 0, antigravity.session.display, \"--\"):0}{if(antigravity.session.available || antigravity.session.reset.unix > 0, \"%\", \"\")}{if(antigravity.session.reset.unix > 0, \" · \", \"\")}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, floor(antigravity.session.reset.days), if(antigravity.session.reset.hours >= 1, floor(antigravity.session.reset.hours), floor(antigravity.session.reset.minutes))), \"\"):0}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, i18n.day_suffix, if(antigravity.session.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -1194,7 +1194,7 @@
           "height": "19",
           "content": {
             "type": "text",
-            "template": "G {if(antigravity.enterprise && !antigravity.session.available, \"API\", \"5h\")}",
+            "template": "G 5h",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -1209,7 +1209,7 @@
         {
           "id": "antigravity-row1-light-segment1",
           "name": "light antigravity row 1 segment 1",
-          "render": "1 - system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "1 - system.dark",
           "parent": "antigravity-column",
           "x": "42",
           "y": "5",
@@ -1233,7 +1233,7 @@
         {
           "id": "antigravity-row1-light-segment2",
           "name": "light antigravity row 1 segment 2",
-          "render": "1 - system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "1 - system.dark",
           "parent": "antigravity-column",
           "x": "53",
           "y": "5",
@@ -1257,7 +1257,7 @@
         {
           "id": "antigravity-row1-light-segment3",
           "name": "light antigravity row 1 segment 3",
-          "render": "1 - system.dark && !(antigravity.enterprise && !antigravity.session.available)",
+          "render": "1 - system.dark",
           "parent": "antigravity-column",
           "x": "64",
           "y": "5",
@@ -1283,13 +1283,13 @@
           "name": "light antigravity row 1 value",
           "render": "1 - system.dark",
           "parent": "antigravity-column",
-          "x": "if(antigravity.enterprise && !antigravity.session.available, 42, 78)",
+          "x": "78",
           "y": "2",
-          "width": "if(antigravity.enterprise && !antigravity.session.available, 99, 63)",
+          "width": "63",
           "height": "19",
           "content": {
             "type": "text",
-            "template": "{if(antigravity.enterprise && !antigravity.session.available, antigravity.requests.summary, \"\")}{if(antigravity.session.available || antigravity.session.reset.unix > 0, antigravity.session.display, if(antigravity.enterprise && !antigravity.session.available, \"\", \"--\")):0}{if(antigravity.session.available || antigravity.session.reset.unix > 0, \"%\", \"\")}{if(antigravity.session.reset.unix > 0, \" · \", \"\")}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, floor(antigravity.session.reset.days), if(antigravity.session.reset.hours >= 1, floor(antigravity.session.reset.hours), floor(antigravity.session.reset.minutes))), \"\"):0}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, i18n.day_suffix, if(antigravity.session.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
+            "template": "{if(antigravity.session.available || antigravity.session.reset.unix > 0, antigravity.session.display, \"--\"):0}{if(antigravity.session.available || antigravity.session.reset.unix > 0, \"%\", \"\")}{if(antigravity.session.reset.unix > 0, \" · \", \"\")}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, floor(antigravity.session.reset.days), if(antigravity.session.reset.hours >= 1, floor(antigravity.session.reset.hours), floor(antigravity.session.reset.minutes))), \"\"):0}{if(antigravity.session.reset.unix > 0, if(antigravity.session.reset.days >= 1, i18n.day_suffix, if(antigravity.session.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -1407,7 +1407,7 @@
           "height": "19",
           "content": {
             "type": "text",
-            "template": "{antigravity.weekly.percent_text}{if(antigravity.weekly.reset.unix > 0, \" · \", \"\")}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, floor(antigravity.weekly.reset.days), if(antigravity.weekly.reset.hours >= 1, floor(antigravity.weekly.reset.hours), floor(antigravity.weekly.reset.minutes))), \"\"):0}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, i18n.day_suffix, if(antigravity.weekly.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
+            "template": "{if(antigravity.weekly.available || antigravity.weekly.reset.unix > 0, antigravity.weekly.display, \"--\"):0}{if(antigravity.weekly.available || antigravity.weekly.reset.unix > 0, \"%\", \"\")}{if(antigravity.weekly.reset.unix > 0, \" · \", \"\")}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, floor(antigravity.weekly.reset.days), if(antigravity.weekly.reset.hours >= 1, floor(antigravity.weekly.reset.hours), floor(antigravity.weekly.reset.minutes))), \"\"):0}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, i18n.day_suffix, if(antigravity.weekly.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -1525,7 +1525,7 @@
           "height": "19",
           "content": {
             "type": "text",
-            "template": "{antigravity.weekly.percent_text}{if(antigravity.weekly.reset.unix > 0, \" · \", \"\")}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, floor(antigravity.weekly.reset.days), if(antigravity.weekly.reset.hours >= 1, floor(antigravity.weekly.reset.hours), floor(antigravity.weekly.reset.minutes))), \"\"):0}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, i18n.day_suffix, if(antigravity.weekly.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
+            "template": "{if(antigravity.weekly.available || antigravity.weekly.reset.unix > 0, antigravity.weekly.display, \"--\"):0}{if(antigravity.weekly.available || antigravity.weekly.reset.unix > 0, \"%\", \"\")}{if(antigravity.weekly.reset.unix > 0, \" · \", \"\")}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, floor(antigravity.weekly.reset.days), if(antigravity.weekly.reset.hours >= 1, floor(antigravity.weekly.reset.hours), floor(antigravity.weekly.reset.minutes))), \"\"):0}{if(antigravity.weekly.reset.unix > 0, if(antigravity.weekly.reset.days >= 1, i18n.day_suffix, if(antigravity.weekly.reset.hours >= 1, i18n.hour_suffix, i18n.minute_suffix)), \"\")}",
             "font_family": "Segoe UI",
             "font_size": "12",
             "weight": "medium",
@@ -4319,7 +4319,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "50",
             "weight": "bold",
@@ -4338,7 +4338,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "42",
             "weight": "bold",
@@ -4357,7 +4357,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "30",
             "weight": "bold",
@@ -4376,7 +4376,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "50",
             "weight": "bold",
@@ -4395,7 +4395,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "42",
             "weight": "bold",
@@ -4414,7 +4414,7 @@
           "height": "64",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.text}",
+            "template": "{antigravity.headline.display:0}",
             "font_family": "Arial Bold",
             "font_size": "30",
             "weight": "bold",

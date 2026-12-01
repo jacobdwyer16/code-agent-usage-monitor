@@ -922,18 +922,6 @@ fn tray_usage_summary_lines(
                 .weekly_label
                 .as_deref()
                 .unwrap_or(strings.weekly_window);
-            if let Some(requests) = &usage.enterprise_requests {
-                let weekly = if usage.weekly.available {
-                    format!("{:.4}%", shown(usage.weekly.percentage))
-                } else {
-                    "--".into()
-                };
-                let direction = if countdown { "remaining" } else { "used" };
-                return Some(format!(
-                    "Antigravity project {weekly_label}: {weekly} {direction} | {}",
-                    requests.summary()
-                ));
-            }
             Some(format!(
                 "{} {}: {:.0}% | {}: {:.0}%",
                 match data.selected_account_name(provider) {

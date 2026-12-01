@@ -56,33 +56,7 @@ pub struct CreditsSection {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct EnterpriseRequests {
-    pub http_429_last_hour: Option<u64>,
-}
-
-impl EnterpriseRequests {
-    pub fn percent_text(value: f64) -> String {
-        if value > 0.0 && value < 1.0 {
-            "<1%".into()
-        } else if value > 99.0 && value < 100.0 {
-            ">99%".into()
-        } else {
-            format!("{value:.0}%")
-        }
-    }
-
-    pub fn summary(&self) -> String {
-        match self.http_429_last_hour {
-            Some(count) => format!("HTTP 429 (1h): {count}"),
-            None => "HTTP 429 (1h): --".into(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageData {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enterprise_requests: Option<EnterpriseRequests>,
     pub session: UsageSection,
     pub weekly: UsageSection,
     #[serde(default, skip_serializing_if = "Option::is_none")]

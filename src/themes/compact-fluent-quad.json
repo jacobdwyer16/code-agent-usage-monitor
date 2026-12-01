@@ -3582,7 +3582,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.used_text}",
+            "template": "{antigravity.headline.percentage:0}",
             "font_family": "Arial Bold",
             "font_size": "50",
             "weight": "bold",
@@ -3613,7 +3613,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.used_text}",
+            "template": "{antigravity.headline.percentage:0}",
             "font_family": "Arial Bold",
             "font_size": "42",
             "weight": "bold",
@@ -3644,7 +3644,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.used_text}",
+            "template": "{antigravity.headline.percentage:0}",
             "font_family": "Arial Bold",
             "font_size": "42",
             "weight": "bold",
@@ -3675,7 +3675,7 @@
           "gap": "0",
           "content": {
             "type": "text",
-            "template": "{antigravity.headline.used_text}",
+            "template": "{antigravity.headline.percentage:0}",
             "font_family": "Arial Bold",
             "font_size": "30",
             "weight": "bold",

@@ -125,7 +125,7 @@ fn poll_dashboard(credentials: &DashboardCredentials) -> Result<UsageData, PollE
         // of the two windows, as before).
         monthly: usage.monthly.as_ref().map(section_from_window),
         credits: None,
-        ..UsageData::default()
+        stale: false,
     })
 }
 
