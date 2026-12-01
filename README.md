@@ -55,6 +55,8 @@ Settings in `%APPDATA%\CodeAgentUsageMonitor` are read in place. Tracker visibil
 | GitHub Copilot | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, the Copilot CLI, or `gh auth login` |
 | Meta Muse Code | `muse login` (`~/.config/muse/auth.json`, or `MUSE_CONFIG_DIR`); an API key from `muse auth set` is not enough |
 
+For Antigravity enterprise sign-ins, **G 7d** shows the project's shared weekly quota. When Google reports only the weekly window, the Columns theme uses **G API** for the number of project generation requests that returned HTTP 429 in the past hour. Cloud Monitoring can take several minutes to report a request. A dash means the count is unavailable. The tray tooltip includes both readings.
+
 Grok and Copilot report one pool per billing period, so they use the long-window row only. Muse Code omits its usage while the 5-hour window is idle, so that row reads 0% and the weekly row stays blank until the next request.
 
 ## Privacy

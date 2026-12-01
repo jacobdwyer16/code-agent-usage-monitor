@@ -703,7 +703,7 @@ fn usage_lines_handle_loading_errors_missing_resets_and_language() {
             weekly_label: None,
             monthly: None,
             credits: None,
-            stale: false,
+            ..Default::default()
         },
     )]);
     let ready = DataContext::from_usage_with_runtime(
@@ -1097,7 +1097,7 @@ fn reset_stats_and_duration_formats_are_available_to_every_provider() {
             weekly_label: None,
             monthly: None,
             credits: None,
-            stale: false,
+            ..Default::default()
         },
     )]);
     let context = DataContext::from_usage(Some(&usage), &Canvas::default());
@@ -3143,6 +3143,66 @@ fn display_summaries_preserve_status_reset_formatting_and_legacy_tokens() {
         "claude.headline.display",
     ] {
         assert!(format_usage_line(invalid, &context).is_none());
+    }
+}
+
+#[test]
+fn antigravity_columns_show_rejections_and_nonzero_project_usage() {
+    let theme = ThemeDocument::default_builtin();
+    let data = AppUsageData::from_iter([(
+        ProviderId::Antigravity,
+        crate::models::UsageData {
+            enterprise_requests: Some(crate::models::EnterpriseRequests {
+                http_429_last_hour: Some(2),
+            }),
+            weekly: crate::models::UsageSection {
+                available: true,
+                percentage: 0.0362,
+                resets_at: None,
+            },
+            ..Default::default()
+        },
+    )]);
+    let runtime =
+        ThemeRuntime::from_providers(ProviderSet::from_enabled([ProviderId::Antigravity]));
+    let context = DataContext::from_usage_with_runtime(
+        Some(&data),
+        &Canvas::default(),
+        runtime.with_countdown(false),
+    );
+    for (id, expected) in [
+        ("antigravity-row1-dark-label", "G API"),
+        ("antigravity-row1-dark-value", "HTTP 429 (1h): 2"),
+        ("antigravity-row2-dark-value", "<1%"),
+    ] {
+        let object = theme.surfaces[0]
+            .children
+            .iter()
+            .find(|obj| obj.id == id)
+            .unwrap();
+        let SceneContent::Text { template, .. } = &object.content else {
+            panic!("{id} must contain text")
+        };
+        assert_eq!(format_template(template, &context), expected);
+    }
+    for (countdown, display) in [(false, "<1%"), (true, ">99%")] {
+        let ready = DataContext::from_usage_with_runtime(
+            Some(&data),
+            &Canvas::default(),
+            runtime
+                .with_countdown(countdown)
+                .with_poll_state(true, false),
+        );
+        for format in ["usage_badge", "usage_line"] {
+            assert_eq!(
+                format_template(&format!("{{antigravity.weekly.display:{format}}}"), &ready),
+                display
+            );
+        }
+        assert_eq!(
+            format_template("{antigravity.headline.text}", &ready),
+            display.trim_end_matches('%')
+        );
     }
 }
 

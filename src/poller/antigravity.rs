@@ -150,11 +150,100 @@ fn fetch_enterprise_usage(
                 .body_mut()
                 .read_json()
                 .map_err(|_| PollError::UnexpectedResponse)?;
-            antigravity_usage_from_summary(summary).ok_or(PollError::UnexpectedResponse)
+            let mut usage =
+                antigravity_usage_from_summary(summary).ok_or(PollError::UnexpectedResponse)?;
+            let project = creds
+                .project_id
+                .as_deref()
+                .ok_or(PollError::NoCredentials)?;
+            let observed = enterprise_generation_rejections(project, token);
+            if let Err(error) = &observed {
+                diagnose::log(format!(
+                    "Antigravity Cloud Monitoring request counts unavailable: {error:?}"
+                ));
+            }
+            usage.enterprise_requests = Some(crate::models::EnterpriseRequests {
+                http_429_last_hour: observed.ok(),
+            });
+            Ok(usage)
         }
         401 => Err(PollError::AuthRequired),
         code => Err(PollError::HttpStatus(code)),
     }
+}
+
+fn enterprise_generation_rejections(project: &str, token: &str) -> Result<u64, PollError> {
+    let now = SystemTime::now();
+    let start = super::rfc3339(now - Duration::from_secs(3600)).ok_or(PollError::RequestFailed)?;
+    let end = super::rfc3339(now).ok_or(PollError::RequestFailed)?;
+    let filter = format!(
+        r#"metric.type = "serviceruntime.googleapis.com/api/request_count" AND project = "{project}" AND resource.labels.service = "businessaicode.googleapis.com" AND resource.labels.method = monitoring.regex.full_match(".*[.]PredictionService[.](Stream)?GenerateContent") AND metric.labels.response_code = "429""#
+    );
+    let mut resp = build_agent()?
+        .get(format!(
+            "https://monitoring.googleapis.com/v3/projects/{project}/timeSeries"
+        ))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("x-goog-user-project", project)
+        .query("filter", filter)
+        .query("interval.startTime", start)
+        .query("interval.endTime", end)
+        .query("aggregation.alignmentPeriod", "3600s")
+        .query("aggregation.perSeriesAligner", "ALIGN_SUM")
+        .query("aggregation.crossSeriesReducer", "REDUCE_SUM")
+        .call()
+        .map_err(|_| PollError::NetworkError)?;
+    if !resp.status().is_success() {
+        return Err(PollError::HttpStatus(resp.status().as_u16()));
+    }
+    let data = resp
+        .body_mut()
+        .read_json()
+        .map_err(|_| PollError::UnexpectedResponse)?;
+    count_generation_rejections(data)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct MonitoringResponse {
+    time_series: Vec<CountSeries>,
+    execution_errors: Vec<serde::de::IgnoredAny>,
+    next_page_token: String,
+}
+
+#[derive(Deserialize)]
+struct CountSeries {
+    points: Vec<CountPoint>,
+}
+#[derive(Deserialize)]
+struct CountPoint {
+    value: CountValue,
+}
+#[derive(Deserialize)]
+struct CountValue {
+    #[serde(rename = "int64Value")]
+    count: String,
+}
+
+fn count_generation_rejections(response: MonitoringResponse) -> Result<u64, PollError> {
+    if !response.execution_errors.is_empty() || !response.next_page_token.is_empty() {
+        return Err(PollError::UnexpectedResponse);
+    }
+    let mut total = 0u64;
+    for series in response.time_series {
+        if series.points.is_empty() {
+            return Err(PollError::UnexpectedResponse);
+        }
+        for point in series.points {
+            let n = point
+                .value
+                .count
+                .parse()
+                .map_err(|_| PollError::UnexpectedResponse)?;
+            total = total.checked_add(n).ok_or(PollError::UnexpectedResponse)?;
+        }
+    }
+    Ok(total)
 }
 
 fn poll_with_refresh<F, R>(
@@ -414,7 +503,7 @@ pub(super) fn fetch_antigravity_usage_from_endpoint(
         weekly_label: None,
         monthly: None,
         credits: None,
-        stale: false,
+        ..UsageData::default()
     })
 }
 
@@ -909,5 +998,33 @@ mod auth_tests {
             data.weekly.resets_at,
             parse_iso8601(Some("2026-12-08T14:05:15Z"))
         );
+    }
+
+    #[test]
+    fn enterprise_monitoring_counts_only_complete_responses() {
+        for (json, expected) in [
+            (r#"{}"#, Ok(0)),
+            (
+                r#"{"timeSeries":[{"points":[{"value":{"int64Value":"2"}}]}]}"#,
+                Ok(2),
+            ),
+            (
+                r#"{"timeSeries":[{"points":[]}]}"#,
+                Err(PollError::UnexpectedResponse),
+            ),
+            (
+                r#"{"executionErrors":[{}]}"#,
+                Err(PollError::UnexpectedResponse),
+            ),
+            (
+                r#"{"nextPageToken":"more"}"#,
+                Err(PollError::UnexpectedResponse),
+            ),
+        ] {
+            assert_eq!(
+                count_generation_rejections(serde_json::from_str(json).unwrap()),
+                expected
+            );
+        }
     }
 }

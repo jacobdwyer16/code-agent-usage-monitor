@@ -472,35 +472,10 @@ fn persist_codex_auth(path: &Path, tokens: &CodexTokenData) -> Result<(), String
     if let Some(refresh_token) = &tokens.refresh_token {
         token_fields.insert("refresh_token".into(), Value::String(refresh_token.clone()));
     }
-    if let (Some(fields), Some(now)) = (root.as_object_mut(), rfc3339_now()) {
+    if let (Some(fields), Some(now)) = (root.as_object_mut(), super::rfc3339(SystemTime::now())) {
         fields.insert("last_refresh".into(), Value::String(now));
     }
     app_settings::write_json_atomic(path, &root)
-}
-
-fn rfc3339_now() -> Option<String> {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let (hours, minutes, seconds) = (rem / 3600, (rem % 3600) / 60, rem % 60);
-    let (year, month, day) = civil_from_days(days);
-    Some(format!(
-        "{year:04}-{month:02}-{day:02}T{hours:02}:{minutes:02}:{seconds:02}Z"
-    ))
-}
-
-// Hinnant's days-from-epoch to civil-date conversion (proleptic Gregorian).
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 /// Newest rate-limit snapshot the Codex CLI logged, chosen by event timestamp
@@ -1255,9 +1230,9 @@ mod tests {
 
     #[test]
     fn civil_from_days_matches_known_dates() {
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
-        assert_eq!(civil_from_days(20621), (2026, 6, 17));
-        assert_eq!(civil_from_days(18321), (2020, 2, 29));
+        assert_eq!(crate::poller::civil_from_days(0), (1970, 1, 1));
+        assert_eq!(crate::poller::civil_from_days(20621), (2026, 6, 17));
+        assert_eq!(crate::poller::civil_from_days(18321), (2020, 2, 29));
     }
 
     #[test]
