@@ -42,6 +42,7 @@ fn state_for(theme: ThemeDocument, placement: PlacementOverride) -> AppState {
         placement_override: Some(placement),
         floating_card_opacity: None,
         window_state_timer_active: false,
+        taskbar_popups: Vec::new(),
         custom_theme_enabled: true,
         usage_countdown: false,
         show_fable: false,
@@ -84,7 +85,20 @@ fn saved_monitor_device_overrides_an_invalid_index_for_both_hosts() {
             saved.screen_y = display.rect.top;
             let state = state_for(ThemeDocument::starter(), saved.clone());
             let theme = theme_with_placement(&state, false).unwrap();
-            assert_eq!(theme.surfaces[0].placement.reference.display, index);
+            assert_eq!(
+                positioning::resolve_saved_monitor(
+                    &displays,
+                    saved.monitor_index,
+                    saved.monitor_device.as_deref()
+                ),
+                Some(index)
+            );
+            let expected = if nest == "taskbar" {
+                dock_target(index).0
+            } else {
+                index
+            };
+            assert_eq!(theme.surfaces[0].placement.reference.display, expected);
             assert_eq!(state.placement_override, Some(saved));
         }
     }
@@ -201,6 +215,20 @@ fn explicit_placement_changes_take_precedence_over_temporary_fallback() {
         update_configured_placement(&mut state, None, index, offset);
         assert!(!state.auto_ejected);
     }
+}
+
+#[test]
+fn ejection_only_applies_to_the_taskbar_that_was_crowded() {
+    let mut state = ejected_state();
+    let saved = state.placement_override.clone();
+    state.taskbar_hwnd = Some(SendHwnd(1));
+    reset_ejection_on_host_change(&mut state, None);
+    assert!(state.auto_ejected);
+    reset_ejection_on_host_change(&mut state, Some(SendHwnd(1)));
+    assert!(state.auto_ejected);
+    reset_ejection_on_host_change(&mut state, Some(SendHwnd(2)));
+    assert!(!state.auto_ejected);
+    assert_eq!(state.placement_override, saved);
 }
 
 #[test]
@@ -539,6 +567,10 @@ fn redocking_waits_until_the_saved_position_has_room_and_hysteresis() {
 #[test]
 fn visibility_timer_follows_drag_and_auto_ejection_instead_of_the_authored_theme() {
     let mut state = state_for(ThemeDocument::starter(), placement("taskbar"));
+    assert!(!window_state_timer_required(&state));
+    state.taskbar_popups.push(state.hwnd);
+    assert!(window_state_timer_required(&state));
+    state.taskbar_popups.clear();
     assert!(!window_state_timer_required(&state));
     state.placement_override = Some(placement("floating"));
     assert!(window_state_timer_required(&state));

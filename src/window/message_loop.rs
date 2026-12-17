@@ -650,6 +650,11 @@ pub(super) unsafe extern "system" fn wnd_proc(
         }
         WM_APP_TASKBAR_COLLISION => {
             let action = wparam.0;
+            // check on the ui thread before taking state. a queued ejection may
+            // predate the session covering this particular taskbar.
+            if action == 1 && remote_desktop::covers_widget(hwnd) {
+                return LRESULT(0);
+            }
             let mut state = lock_state();
             let Some(s) = state.as_mut() else {
                 return LRESULT(0);

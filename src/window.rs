@@ -129,6 +129,7 @@ struct AppState {
     placement_override: Option<PlacementOverride>,
     floating_card_opacity: Option<u8>,
     window_state_timer_active: bool,
+    taskbar_popups: Vec<SendHwnd>,
 
     custom_theme_enabled: bool,
     usage_countdown: bool,
@@ -448,7 +449,13 @@ fn relaunch_self() {
 /// the UI message loop is lost as well. A dedicated thread checks all native
 /// surface handles and relaunches after the shell has returned.
 fn spawn_taskbar_watchdog() {
-    std::thread::spawn(move || loop {
+    std::thread::spawn(watch_taskbars);
+}
+
+fn watch_taskbars() {
+    let mut last_taskbars = Vec::new();
+    let mut last_rect = None;
+    loop {
         std::thread::sleep(Duration::from_secs(TASKBAR_WATCH_INTERVAL_SECS));
         let invalid = {
             let state = lock_state();
@@ -488,12 +495,19 @@ fn spawn_taskbar_watchdog() {
                     }
                 })
         };
-        if invalid && !native_interop::find_taskbars().is_empty() {
+        let taskbars: Vec<_> = native_interop::find_taskbars()
+            .iter()
+            .map(|bar| {
+                (bar.hwnd, unsafe {
+                    MonitorFromWindow(bar.hwnd, MONITOR_DEFAULTTOPRIMARY)
+                })
+            })
+            .collect();
+        if invalid && !taskbars.is_empty() {
             diagnose::log("watchdog: shell-hosted surface was destroyed -> relaunching");
             relaunch_self();
         }
 
-        static LAST_WATCHDOG_TRAY_RECT: Mutex<Option<RECT>> = Mutex::new(None);
         let (reposition_target, current_tray_rect) = {
             let state = lock_state();
             if let Some(s) = state.as_ref() {
@@ -507,20 +521,22 @@ fn spawn_taskbar_watchdog() {
                 (HWND::default(), None)
             }
         };
-        if !reposition_target.is_invalid() && current_tray_rect.is_some() {
-            let mut last_rect = LAST_WATCHDOG_TRAY_RECT
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if rect_changed(*last_rect, current_tray_rect) {
-                *last_rect = current_tray_rect;
-                unsafe {
-                    let _ = PostMessageW(
-                        Some(reposition_target),
-                        native_interop::WM_APP_TRAY_REPOSITION,
-                        WPARAM(0),
-                        LPARAM(0),
-                    );
-                }
+        if !reposition_target.is_invalid()
+            && (taskbars != last_taskbars || rect_changed(last_rect, current_tray_rect))
+        {
+            let posted = unsafe {
+                PostMessageW(
+                    Some(reposition_target),
+                    native_interop::WM_APP_TRAY_REPOSITION,
+                    WPARAM(0),
+                    LPARAM(0),
+                )
+            };
+            if let Err(error) = posted {
+                diagnose::log_error("watchdog: failed to queue taskbar refresh", error);
+            } else {
+                last_taskbars = taskbars;
+                last_rect = current_tray_rect;
             }
         }
 
@@ -538,7 +554,7 @@ fn spawn_taskbar_watchdog() {
                 );
             }
         }
-    });
+    }
 }
 
 fn taskbar_collision_action(state: &AppState) -> Option<usize> {
@@ -700,7 +716,7 @@ fn theme_with_placement(state: &AppState, auto_ejected: bool) -> Option<ThemeDoc
             p.monitor_device.as_deref(),
         )
         .unwrap_or(0);
-        let horizontal = taskbar_is_horizontal(index);
+        let (index, horizontal) = dock_target(index);
         let placement = if p.screen_x > 0 || p.screen_y > 0 {
             let offset = if horizontal { p.screen_x } else { p.screen_y };
             positioning::taskbar_dock_placement(index, offset, display_scale(index), horizontal)
@@ -709,6 +725,7 @@ fn theme_with_placement(state: &AppState, auto_ejected: bool) -> Option<ThemeDoc
         };
         positioning::override_primary_placement(&mut theme, placement);
     }
+    resolve_taskbar_displays(&mut theme);
     Some(theme)
 }
 
@@ -791,10 +808,11 @@ fn theme_has_floating_surface(theme: &ThemeDocument) -> bool {
 }
 
 fn window_state_timer_required(state: &AppState) -> bool {
-    state.custom_theme_enabled
-        && effective_theme_from_state(state)
-            .as_ref()
-            .is_some_and(theme_has_floating_surface)
+    !state.taskbar_popups.is_empty()
+        || state.custom_theme_enabled
+            && effective_theme_from_state(state)
+                .as_ref()
+                .is_some_and(theme_has_floating_surface)
 }
 
 fn sync_window_state_timer(hwnd: HWND) {
@@ -2247,6 +2265,7 @@ pub fn run() {
                 placement_override: settings.placement_override.clone(),
                 floating_card_opacity: settings.floating_card_opacity,
                 window_state_timer_active: false,
+                taskbar_popups: Vec::new(),
                 custom_theme_enabled,
                 usage_countdown: settings.usage_countdown,
                 show_fable: settings.show_fable,
@@ -2345,14 +2364,25 @@ pub fn run() {
 
 /// Render every theme surface, then dispatch it to the presenter selected by
 /// its nest: DirectComposition for desktop and layered windows elsewhere.
+fn reset_ejection_on_host_change(state: &mut AppState, target: Option<SendHwnd>) {
+    if state.auto_ejected && target.is_some() && target != state.taskbar_hwnd {
+        clear_auto_ejection(state);
+    }
+}
+
 fn render_layered() {
     refresh_dpi();
     sync_custom_mirrors();
     let (hwnd_val, active_theme, usage_data, runtime, mirror_hwnds, desktop_hwnds) = {
-        let state = lock_state();
-        let Some(state) = state.as_ref() else {
+        let mut state = lock_state();
+        let Some(state) = state.as_mut() else {
             return;
         };
+        if state.auto_ejected && !state.dragging {
+            let target = theme_with_placement(state, false)
+                .and_then(|theme| live_taskbar(theme.placement.reference.display));
+            reset_ejection_on_host_change(state, target);
+        }
         (
             state.hwnd,
             effective_theme_from_state(state),
@@ -2367,7 +2397,7 @@ fn render_layered() {
     // install Classic in memory when a selected theme cannot be loaded.
     let theme = active_theme.unwrap_or_else(ThemeDocument::starter);
     let hwnd = hwnd_val.to_hwnd();
-    set_window_state_timer(hwnd, theme_has_floating_surface(&theme));
+    let mut taskbar_popups = Vec::new();
     let target_count = theme.surfaces.len();
     for surface_index in 0..target_count {
         let regular_hwnd = if surface_index == 0 {
@@ -2439,7 +2469,12 @@ fn render_layered() {
         );
         positioned.placement.offset_x = placement.offset_x;
         positioned.placement.offset_y = placement.offset_y;
-        position_custom_theme(target_hwnd, &positioned, scale);
+        if !position_custom_theme(target_hwnd, &positioned, scale) {
+            unsafe {
+                let _ = ShowWindow(target_hwnd, SW_HIDE);
+            }
+            continue;
+        }
         if desktop_nested {
             unsafe {
                 let _ = ShowWindow(target_hwnd, SW_SHOWNOACTIVATE);
@@ -2447,12 +2482,21 @@ fn render_layered() {
         }
         render_custom_window(target_hwnd, &rendered, desktop_nested);
         unsafe {
-            let show = nest != SurfaceNest::Floating
-                || !foreground_is_fullscreen_on_display(positioned.placement.reference.display);
+            let popup = nest == SurfaceNest::Taskbar && GetParent(target_hwnd).is_err();
+            if popup {
+                taskbar_popups.push(SendHwnd::from_hwnd(target_hwnd));
+            }
+            let show = !(popup || nest == SurfaceNest::Floating)
+                || popup_should_show(target_hwnd, positioned.placement.reference.display);
             let _ = ShowWindow(target_hwnd, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
     }
 
+    let watch_popups = !taskbar_popups.is_empty() || theme_has_floating_surface(&theme);
+    if let Some(state) = lock_state().as_mut() {
+        state.taskbar_popups = taskbar_popups;
+    }
+    set_window_state_timer(hwnd, watch_popups);
     for target in std::iter::once(hwnd)
         .chain(mirror_hwnds.iter().map(|mirror| mirror.to_hwnd()))
         .skip(target_count)
@@ -3079,6 +3123,7 @@ mod message_loop;
 use host_geometry::*;
 use message_loop::wnd_proc;
 mod positioning;
+mod remote_desktop;
 mod taskbar_collision;
 use positioning::*;
 mod mouse;

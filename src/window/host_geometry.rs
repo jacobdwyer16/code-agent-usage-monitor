@@ -3,11 +3,12 @@ use super::*;
 #[derive(Clone, Copy)]
 struct ThemeHostGeometry {
     monitor: RECT,
+    live_taskbar: Option<SendHwnd>,
     taskbar: Option<RECT>,
     scale: f64,
 }
 
-// Store values rather than native handles so readers need no Win32 calls.
+// the handle identifies the live host even when sizing uses a retained rectangle.
 // Readers may hold STATE; writers must never acquire STATE while holding this lock.
 static THEME_HOST_GEOMETRY: Mutex<Vec<ThemeHostGeometry>> = Mutex::new(Vec::new());
 static REFRESHING: AtomicBool = AtomicBool::new(false);
@@ -19,15 +20,16 @@ pub(super) fn refresh_theme_host_geometry() {
         let taskbars = native_interop::find_taskbars();
         displays
             .into_iter()
-            .map(|display| ThemeHostGeometry {
-                monitor: display.rect,
-                taskbar: taskbars
-                    .iter()
-                    .find(|taskbar| unsafe {
-                        MonitorFromWindow(taskbar.hwnd, MONITOR_DEFAULTTOPRIMARY) == display.handle
-                    })
-                    .map(|taskbar| taskbar.rect),
-                scale: monitor_scale(display),
+            .map(|display| {
+                let taskbar = taskbars.iter().find(|taskbar| unsafe {
+                    MonitorFromWindow(taskbar.hwnd, MONITOR_DEFAULTTOPRIMARY) == display.handle
+                });
+                ThemeHostGeometry {
+                    monitor: display.rect,
+                    live_taskbar: taskbar.map(|bar| SendHwnd::from_hwnd(bar.hwnd)),
+                    taskbar: taskbar.map(|bar| bar.rect),
+                    scale: monitor_scale(display),
+                }
             })
             .collect()
     });
@@ -84,13 +86,54 @@ pub(super) fn theme_runtime_for_surface(
     runtime_with_geometry(theme, surface_index, runtime, &geometry)
 }
 
-pub(super) fn taskbar_is_horizontal(display_index: usize) -> bool {
+fn dock_display(preferred: usize, geometry: &[ThemeHostGeometry]) -> usize {
+    if geometry
+        .get(preferred)
+        .is_some_and(|host| host.live_taskbar.is_some())
+    {
+        return preferred;
+    }
+    // monitors are ordered primary first. keep the preference while the shell is down.
+    geometry
+        .iter()
+        .position(|host| host.live_taskbar.is_some())
+        .unwrap_or(preferred)
+}
+
+pub(super) fn live_taskbar(display: usize) -> Option<SendHwnd> {
     THEME_HOST_GEOMETRY
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get(display_index)
+        .get(display)
+        .and_then(|host| host.live_taskbar)
+}
+
+pub(super) fn dock_target(preferred: usize) -> (usize, bool) {
+    let geometry = THEME_HOST_GEOMETRY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let index = dock_display(preferred, &geometry);
+    let horizontal = geometry
+        .get(index)
         .and_then(|host| host.taskbar)
-        .is_none_or(native_interop::is_taskbar_horizontal)
+        .is_none_or(native_interop::is_taskbar_horizontal);
+    (index, horizontal)
+}
+
+pub(super) fn resolve_taskbar_displays(theme: &mut ThemeDocument) {
+    let geometry = THEME_HOST_GEOMETRY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    for placement in std::iter::once(&mut theme.placement).chain(
+        theme
+            .surfaces
+            .iter_mut()
+            .map(|surface| &mut surface.placement),
+    ) {
+        if placement.nest.resolve(placement.reference.region) == SurfaceNest::Taskbar {
+            placement.reference.display = dock_display(placement.reference.display, &geometry);
+        }
+    }
 }
 
 fn runtime_with_geometry(
@@ -202,6 +245,7 @@ mod tests {
 
     fn display() -> ThemeHostGeometry {
         ThemeHostGeometry {
+            live_taskbar: Some(SendHwnd(1)),
             monitor: RECT {
                 left: 0,
                 top: 0,
@@ -216,6 +260,22 @@ mod tests {
             }),
             scale: 2.0,
         }
+    }
+
+    #[test]
+    fn docking_tracks_live_taskbars_independently_of_retained_sizes() {
+        let present = display();
+        let missing = ThemeHostGeometry {
+            live_taskbar: None,
+            ..present
+        };
+        let preferred = 1;
+        assert_eq!(dock_display(preferred, &[present, present]), 1);
+        assert_eq!(dock_display(preferred, &[present, missing]), 0);
+        assert_eq!(dock_display(preferred, &[missing, missing]), 1);
+        assert_eq!(dock_display(preferred, &[present, present]), 1);
+        assert_eq!(dock_display(0, &[missing, present]), 1);
+        assert_eq!(dock_display(99, &[present]), 0);
     }
 
     #[test]

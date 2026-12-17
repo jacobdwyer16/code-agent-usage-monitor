@@ -608,6 +608,31 @@ fn local_frequency_edits_survive_sync_before_save() {
 }
 
 #[test]
+fn monitor_moves_and_placement_resets_survive_dashboard_saves() {
+    let mut app = app_with_surfaces(vec![root("main")]);
+    let moved = app_settings::PlacementOverride {
+        nest: "taskbar".into(),
+        monitor_index: 1,
+        monitor_device: Some("second".into()),
+        screen_x: 0,
+        screen_y: 0,
+        tray_offset: 50,
+        floating_host: None,
+    };
+    for placement_override in [Some(moved), None] {
+        let mut persisted = SettingsFile::default();
+        persisted.placement_override = placement_override.clone();
+        app_settings::save_settings(&persisted).unwrap();
+        app.save_settings();
+        assert!(app.settings_error.is_none());
+        assert_eq!(
+            app_settings::load_settings().placement_override,
+            placement_override
+        );
+    }
+}
+
+#[test]
 fn menu_taskbar_lock_survives_unrelated_dashboard_edits() {
     let mut app = app_with_surfaces(vec![root("main")]);
     let mut persisted = SettingsFile::default();

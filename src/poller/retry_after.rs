@@ -234,12 +234,11 @@ mod tests {
                     Err(ureq::Error::StatusCode(code)) if code == status
                 ));
 
-                // Advance the cooldown's age without sleeping or restarting.
-                {
-                    let mut cooldowns = state.cooldowns.lock().unwrap();
-                    cooldowns.get_mut(&key).unwrap().received =
-                        Instant::now() - Duration::from_secs(86_400);
-                }
+                // a machine may have less than one day of monotonic clock history.
+                assert!(cooldown
+                    .remaining(cooldown.received + MAX_RETRY_AFTER)
+                    .is_zero());
+                state.cooldowns.lock().unwrap().get_mut(&key).unwrap().delay = Duration::ZERO;
                 let mut sent = false;
                 state
                     .handle(request("first"), |_| {

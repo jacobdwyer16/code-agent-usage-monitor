@@ -245,17 +245,13 @@ pub(super) fn render_custom_window(
     }
 }
 
-pub(super) fn position_custom_theme(hwnd: HWND, theme: &ThemeDocument, scale: f64) {
-    position_custom_theme_internal(hwnd, theme, scale);
-}
-
-pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, scale: f64) {
+pub(super) fn position_custom_theme(hwnd: HWND, theme: &ThemeDocument, scale: f64) -> bool {
     let is_dragging = {
         let state = lock_state();
         state.as_ref().is_some_and(|s| s.dragging)
     };
     if is_dragging {
-        return;
+        return true;
     }
     let taskbars = native_interop::find_taskbars();
     let displays = native_interop::find_monitors();
@@ -265,7 +261,7 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
         .copied()
         .or_else(|| displays.first().copied());
     let Some(display) = selected_display else {
-        return;
+        return false;
     };
     let taskbar = taskbars.iter().find(|taskbar| unsafe {
         MonitorFromWindow(taskbar.hwnd, MONITOR_DEFAULTTOPRIMARY) == display.handle
@@ -293,8 +289,7 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
         match nest {
             SurfaceNest::Taskbar => {
                 let Some(taskbar) = taskbar else {
-                    let _ = ShowWindow(hwnd, SW_HIDE);
-                    return;
+                    return false;
                 };
                 if !native_interop::embed_as_child(hwnd, taskbar.hwnd) {
                     diagnose::log("taskbar embed failed; showing the widget as a topmost popup");
@@ -304,7 +299,7 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
                         }
                     }
                     native_interop::make_popup(hwnd, true);
-                    let _ = SetWindowPos(
+                    return SetWindowPos(
                         hwnd,
                         Some(HWND_TOPMOST),
                         x,
@@ -312,13 +307,13 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
                         width,
                         height,
                         SWP_NOACTIVATE,
-                    );
-                    return;
+                    )
+                    .is_ok();
                 }
                 ensure_tray_event_hook_for_taskbar(hwnd, taskbar.hwnd);
                 let mut point = [POINT { x, y }];
                 MapWindowPoints(None, Some(taskbar.hwnd), &mut point);
-                let _ = SetWindowPos(
+                return SetWindowPos(
                     hwnd,
                     Some(HWND_TOP),
                     point[0].x,
@@ -326,7 +321,8 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
                     width,
                     height,
                     SWP_NOACTIVATE,
-                );
+                )
+                .is_ok();
             }
             SurfaceNest::Desktop => {
                 if let Some(desktop) = native_interop::find_desktop_host() {
@@ -351,7 +347,7 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
                 }
             }
             SurfaceNest::TrayIcon => {
-                let _ = ShowWindow(hwnd, SW_HIDE);
+                return false;
             }
             SurfaceNest::Floating | SurfaceNest::Auto => {
                 native_interop::make_popup(hwnd, true);
@@ -367,10 +363,11 @@ pub(super) fn position_custom_theme_internal(hwnd: HWND, theme: &ThemeDocument, 
             }
         }
     }
+    true
 }
 
 pub(super) fn sync_theme_window_visibility() {
-    let (theme, data, runtime, windows) = {
+    let (theme, data, runtime, windows, taskbar_popups) = {
         let state = lock_state();
         let Some(state) = state.as_ref() else {
             return;
@@ -388,6 +385,7 @@ pub(super) fn sync_theme_window_visibility() {
             std::iter::once(state.hwnd)
                 .chain(state.mirror_hwnds.iter().copied())
                 .collect::<Vec<_>>(),
+            state.taskbar_popups.clone(),
         )
     };
     unsafe {
@@ -396,24 +394,25 @@ pub(super) fn sync_theme_window_visibility() {
                 .placement
                 .nest
                 .resolve(surface.placement.reference.region);
-            if nest != SurfaceNest::Floating {
-                continue;
-            }
             let Some(regular_window) = windows.get(surface_index) else {
                 continue;
             };
+            if nest != SurfaceNest::Floating
+                && !(nest == SurfaceNest::Taskbar && taskbar_popups.contains(regular_window))
+            {
+                continue;
+            }
             let hwnd = regular_window.to_hwnd();
             if !IsWindow(Some(hwnd)).as_bool() {
                 continue;
             }
             let surface_runtime = theme_runtime_for_surface(&theme, surface_index, runtime);
-            let should_show =
-                theme_engine::surface_should_render(
-                    &theme,
-                    surface_index,
-                    data.as_ref(),
-                    surface_runtime,
-                ) && !foreground_is_fullscreen_on_display(surface.placement.reference.display);
+            let should_show = theme_engine::surface_should_render(
+                &theme,
+                surface_index,
+                data.as_ref(),
+                surface_runtime,
+            ) && popup_should_show(hwnd, surface.placement.reference.display);
             if should_show == IsWindowVisible(hwnd).as_bool() {
                 continue;
             }
@@ -440,7 +439,11 @@ pub(super) fn sync_theme_window_visibility() {
     }
 }
 
-pub(super) fn foreground_is_fullscreen_on_display(display_index: usize) -> bool {
+pub(super) fn popup_should_show(hwnd: HWND, display_index: usize) -> bool {
+    !foreground_is_fullscreen_on_display(display_index) && !remote_desktop::covers_widget(hwnd)
+}
+
+fn foreground_is_fullscreen_on_display(display_index: usize) -> bool {
     unsafe {
         let foreground = GetForegroundWindow();
         if foreground.is_invalid()
